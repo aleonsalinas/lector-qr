@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lector de QR</title>
+<meta name="claude:search" content="Un lector de códigos QR privado de una sola función: apuntas la cámara al QR (o usas una foto), la página muestra el texto que contiene y lo copias con un toque, todo o dato por dato. Diseño limpio tipo app bancaria, con insignia de privacidad, marco de escaneo animado y avisos de seguridad. Nada se sube a internet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eef1f0,#0c0f0e);--card:light-dark(#fff,#161b19);--soft:light-dark(#f4f6f5,#1e2522);
+--line:light-dark(#dfe4e2,#2a322f);--ink:light-dark(#0c1311,#eef3f1);--mute:light-dark(#56635e,#9aa8a2);
+--ok:light-dark(#0a7d5a,#34d39b);--okbg:light-dark(#e3f4ec,#10291f);--warn:light-dark(#9a5b00,#f3b54a);--warnbg:light-dark(#fff3dc,#2b2110);--err:light-dark(#b42318,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+main{max-width:480px;margin:0 auto;padding:20px 16px 40px;display:grid;gap:14px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+h1{font:700 24px/1.1 "Inter Tight",Inter,sans-serif;margin:0;letter-spacing:-.01em}
+.sub{font-size:13px;color:var(--mute);margin:2px 0 0}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ok);background:var(--okbg);border:1px solid color-mix(in srgb,var(--ok) 25%,transparent);padding:5px 10px;border-radius:99px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px}
+.scan{display:grid;place-items:center;gap:12px;text-align:center;padding:22px 16px 14px;position:relative}
+.alt{font-size:14px;font-weight:500;color:var(--ok);cursor:pointer;min-height:44px;display:inline-flex;align-items:center;padding:0 8px;border-radius:10px;text-decoration:underline;text-underline-offset:3px}
+.alt:focus-within{outline:3px solid var(--ok);outline-offset:2px}
+.alt input{position:absolute;opacity:0;width:1px;height:1px}
+.frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{width:min(78vw,300px);aspect-ratio:1;position:relative;border-radius:18px;background:var(--soft);overflow:hidden;display:grid;place-items:center;color:var(--mute)}
+.frame>i{position:absolute;width:30px;height:30px;border:4px solid var(--ok);z-index:2}
+.frame>i:nth-of-type(1){top:10px;left:10px;border-right:0;border-bottom:0;border-radius:10px 0 0 0}
+.frame>i:nth-of-type(2){top:10px;right:10px;border-left:0;border-bottom:0;border-radius:0 10px 0 0}
+.frame>i:nth-of-type(3){bottom:10px;left:10px;border-right:0;border-top:0;border-radius:0 0 0 10px}
+.frame>i:nth-of-type(4){bottom:10px;right:10px;border-left:0;border-top:0;border-radius:0 0 10px 0}
+.frame .beam{position:absolute;left:14px;right:14px;height:2px;top:20%;background:var(--ok);box-shadow:0 0 14px 3px color-mix(in srgb,var(--ok) 55%,transparent);animation:beam 2.4s ease-in-out infinite alternate;z-index:1}
+@keyframes beam{to{top:80%}}
+.frame svg.big{width:64px;height:64px;stroke-width:1.5;opacity:.55}
+.frame img{position:absolute;inset:16%;width:68%;height:68%;object-fit:contain;border-radius:6px;background:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 17px/1 "Inter Tight",Inter,sans-serif;min-height:54px;padding:0 22px;border-radius:14px;border:0;background:var(--ink);color:var(--bg);width:100%;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.done{background:var(--ok);color:#fff}
+.btn:focus-visible,.row:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.trust{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none;margin:0;padding:0}
+.trust li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 10px;font-size:12.5px;line-height:1.3;color:var(--mute);display:grid;gap:6px}
+.trust li svg{color:var(--ok)}
+.trust b{color:var(--ink);font-weight:600;font-size:13px}
+#msg{font-size:14px;min-height:1.4em;margin:0;text-align:center;color:var(--mute)}
+#msg.err{color:var(--err)}
+#out{display:none;gap:12px}
+#out.on{display:grid}
+.ok{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--okbg);color:var(--ok);font-weight:600;font-size:14px}
+.warn{display:flex;gap:10px;padding:10px 12px;border-radius:12px;background:var(--warnbg);color:var(--warn);font-size:14px;line-height:1.4}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:12px;padding:10px 12px;font:inherit;color:inherit;cursor:pointer;min-height:52px}
+.row small{display:block;font-size:12px;color:var(--mute)}
+.row span{display:block;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
+.row svg{color:var(--mute);width:18px;height:18px}
+.row.copied{border-color:var(--ok)}.row.copied svg{color:var(--ok)}
+footer{font-size:12.5px;color:var(--mute);text-align:center;line-height:1.5}
+@media (prefers-reduced-motion:reduce){.dot,.frame .beam{animation:none}.frame .beam{top:50%}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg></div>
+      <div><h1>Lector de QR</h1><p class="sub">Escanea y copia el texto</p></div>
+    </div>
+    <span class="pill"><span class="dot"></span>Privado</span>
+  </header>
+
+  <div class="card scan">
+    <div class="frame">
+      <video id="vid" playsinline muted autoplay hidden></video>
+      <i></i><i></i><i></i><i></i>
+      <div class="beam" id="beam"></div>
+      <svg class="big" id="ph" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>
+      <img id="prev" alt="Foto del código QR" hidden>
+    </div>
+    <button class="btn" id="cta" type="button"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg><span id="ctat">Escanear QR</span></button>
+    <p class="hint" id="hint">Apunta la cámara al código. Se lee solo, sin sacar foto.</p>
+    <label class="alt" for="cam"><input id="cam" type="file" accept="image/*" capture="environment">¿No funciona la cámara? Usa una foto</label>
+  </div>
+
+  <p id="msg" role="status" aria-live="polite"></p>
+
+  <section id="out" class="card" aria-label="Resultado">
+    <div class="ok"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>QR leído en tu teléfono</div>
+    <div class="warn" id="warn" hidden><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg><span>Este QR contiene un enlace. No se abre solo: revisa la dirección antes de visitarla.</span></div>
+    <div class="rows" id="rows"></div>
+    <p class="hint">Toca un dato para copiar solo ese.</p>
+    <button class="btn" id="copy" type="button"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span id="copyt">Copiar todo</span></button>
+  </section>
+
+  <ul class="trust">
+    <li><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><b>No se sube nada</b>El código se lee en tu teléfono</li>
+    <li><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><b>No guarda nada</b>Al cerrar, desaparece</li>
+    <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg><b>Sin enlaces</b>Nunca abre nada solo</li>
+  </ul>
+
+  <footer>Solo lee texto de códigos QR. Nunca te pedirá claves, PIN ni datos de tarjeta.</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const cam = $('cam'), prev = $('prev'), ph = $('ph'), msg = $('msg'), out = $('out'), rows = $('rows'),
+        copy = $('copy'), copyt = $('copyt'), ctat = $('ctat'), warn = $('warn');
+  let text = '';
+  const icon = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const say = (s, err) => { msg.textContent = s; msg.className = err ? 'err' : ''; };
+
+  const decode = img => {
+    for (const max of [1000, 1600, 600]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' });
+      if (r && r.data) return r.data;
+    }
+    return null;
+  };
+
+  const toClipboard = async (s, node) => {
+    try { await navigator.clipboard.writeText(s); return true; } catch (_) {}
+    const t = document.createElement('textarea');
+    t.value = s; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, s.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    t.remove();
+    if (!ok && node) { const r = document.createRange(); r.selectNodeContents(node); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    return ok;
+  };
+
+  const render = s => {
+    const lines = s.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const items = lines.map(l => {
+      const m = l.match(/^([^:]{1,30}):\s*(.+)$/);
+      return m ? { k: m[1], v: m[2] } : { k: '', v: l };
+    });
+    rows.innerHTML = items.map((it, i) =>
+      `<button type="button" class="row" data-i="${i}"><div>${it.k ? `<small>${esc(it.k)}</small>` : ''}<span>${esc(it.v)}</span></div>${icon}</button>`
+    ).join('');
+    rows.querySelectorAll('.row').forEach(b => b.addEventListener('click', async () => {
+      const it = items[+b.dataset.i];
+      const ok = await toClipboard(it.v, b.querySelector('span'));
+      rows.querySelectorAll('.copied').forEach(x => x.classList.remove('copied'));
+      if (ok) { b.classList.add('copied'); say(`Copiado: ${it.k || 'texto'}`); }
+      else say('No se pudo copiar solo. Mantén pulsado el texto y elige Copiar.', true);
+    }));
+    warn.hidden = !/(https?:\/\/|www\.)/i.test(s);
+  };
+
+  const vid = $('vid'), cta = $('cta'), hint = $('hint');
+  const frameCanvas = document.createElement('canvas');
+  const fctx = frameCanvas.getContext('2d', { willReadFrequently: true });
+  let stream = null, timer = 0;
+
+  const reset = () => {
+    out.classList.remove('on');
+    copyt.textContent = 'Copiar todo'; copy.classList.remove('done');
+  };
+
+  const found = r => {
+    text = r;
+    render(r);
+    out.classList.add('on');
+    ctat.textContent = 'Escanear otro';
+    say('');
+    if (navigator.vibrate) { try { navigator.vibrate(60); } catch (_) {} }
+    out.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const stopCam = () => {
+    clearTimeout(timer);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    vid.srcObject = null;
+    vid.hidden = true;
+  };
+
+  const tick = () => {
+    if (!stream) return;
+    if (vid.readyState >= 2 && vid.videoWidth) {
+      const k = Math.min(1, 720 / Math.max(vid.videoWidth, vid.videoHeight));
+      const w = Math.round(vid.videoWidth * k), h = Math.round(vid.videoHeight * k);
+      if (frameCanvas.width !== w) { frameCanvas.width = w; frameCanvas.height = h; }
+      fctx.drawImage(vid, 0, 0, w, h);
+      const r = jsQR(fctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+      if (r && r.data) {
+        fctx.drawImage(vid, 0, 0, w, h);
+        prev.src = frameCanvas.toDataURL('image/jpeg', 0.8); prev.hidden = false;
+        stopCam();
+        found(r.data);
+        return;
+      }
+    }
+    timer = setTimeout(tick, 120);
+  };
+
+  const camFailed = () => {
+    stopCam();
+    ph.style.display = '';
+    ctat.textContent = 'Reintentar cámara';
+    say('No se pudo abrir la cámara aquí. Usa la opción de foto, justo abajo.', true);
+  };
+
+  const startCam = async () => {
+    reset();
+    if (typeof jsQR !== 'function') { say('No se pudo cargar el lector. Revisa tu conexión y vuelve a intentarlo.', true); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camFailed(); return; }
+    say('Abriendo cámara…');
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+    } catch (_) { camFailed(); return; }
+    vid.srcObject = stream;
+    vid.hidden = false; prev.hidden = true; ph.style.display = 'none';
+    try { await vid.play(); } catch (_) {}
+    ctat.textContent = 'Buscando código…';
+    say('Apunta al código QR');
+    tick();
+  };
+
+  cta.addEventListener('click', () => { if (stream) { stopCam(); ctat.textContent = 'Escanear QR'; ph.style.display = ''; say(''); } else startCam(); });
+  addEventListener('pagehide', stopCam);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && stream) { stopCam(); ctat.textContent = 'Escanear QR'; ph.style.display = ''; say(''); } });
+
+  cam.addEventListener('change', () => {
+    const f = cam.files && cam.files[0];
+    if (!f) return;
+    stopCam();
+    reset();
+    say('Leyendo…');
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      prev.src = url; prev.hidden = false; ph.style.display = 'none';
+      if (typeof jsQR !== 'function') { say('No se pudo cargar el lector. Revisa tu conexión y vuelve a intentarlo.', true); return; }
+      let r = null;
+      try { r = decode(img); } catch (_) { r = null; }
+      if (!r) { say('No encontré un QR en la foto. Acércate y que salga nítido.', true); return; }
+      found(r);
+    };
+    img.onerror = () => say('No se pudo abrir la imagen.', true);
+    img.src = url;
+    cam.value = '';
+  });
+
+  copy.addEventListener('click', async () => {
+    const ok = await toClipboard(text, rows);
+    if (ok) { copyt.textContent = 'Copiado'; copy.classList.add('done'); say('Texto copiado. Ya puedes pegarlo donde quieras.'); }
+    else say('No se pudo copiar solo. El texto quedó seleccionado: mantén pulsado y elige Copiar.', true);
+  });
+}
+</script>
+</body>
+</html>
